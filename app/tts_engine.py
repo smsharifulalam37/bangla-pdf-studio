@@ -43,17 +43,19 @@ from .pdf_engine import bengali_ratio
 log = logging.getLogger("banglapdf.tts")
 
 BN_VOICES = {
-    "Nabanita (Bangladesh, Natural Female)": "bn-BD-NabanitaNeural",
-    "Pradeep (Bangladesh, Natural Male)": "bn-BD-PradeepNeural",
-    "Tanishaa (India, Female)": "bn-IN-TanishaaNeural",
-    "Bashkar (India, Male)": "bn-IN-BashkarNeural",
+    "Piper Offline (Bangladesh, Local)": "piper:bn_BD-google-medium",
+    "Nabanita (Bangladesh, Cloud Female)": "bn-BD-NabanitaNeural",
+    "Pradeep (Bangladesh, Cloud Male)": "bn-BD-PradeepNeural",
+    "Tanishaa (India, Cloud Female)": "bn-IN-TanishaaNeural",
+    "Bashkar (India, Cloud Male)": "bn-IN-BashkarNeural",
 }
 
 EN_VOICES = {
-    "Ava Multilingual (US, Natural Female)": "en-US-AvaMultilingualNeural",
-    "Andrew Multilingual (US, Natural Male)": "en-US-AndrewMultilingualNeural",
-    "Neerja Expressive (Indian English, Female)": "en-IN-NeerjaExpressiveNeural",
-    "Prabhat (Indian English, Male)": "en-IN-PrabhatNeural",
+    "Piper Offline (US, Local)": "piper:en_US-lessac-medium",
+    "Ava Multilingual (US, Cloud Female)": "en-US-AvaMultilingualNeural",
+    "Andrew Multilingual (US, Cloud Male)": "en-US-AndrewMultilingualNeural",
+    "Neerja Expressive (Indian, Cloud Female)": "en-IN-NeerjaExpressiveNeural",
+    "Prabhat (Indian, Cloud Male)": "en-IN-PrabhatNeural",
 }
 
 SPEED_MAP = {
@@ -425,6 +427,27 @@ def _synthesize_segment(
     primary_voice = voices[0]
     key_src = f"{primary_voice}|{rate}|{seg.text}".encode("utf-8")
     digest = hashlib.sha256(key_src).hexdigest()[:24]
+
+    # Fast, 100% offline local neural synthesis via Piper ONNX
+    if primary_voice.startswith("piper:"):
+        model_name = primary_voice.split(":", 1)[1]
+        out_wav = str(cache_dir / f"{digest}.wav")
+        if os.path.isfile(out_wav) and os.path.getsize(out_wav) > 44:
+            os.utime(out_wav, None)
+            timeline = [(0, seg.spans[0][2])] if seg.spans else []
+            return SynthResult(out_wav, primary_voice, timeline)
+        from .piper_engine import synthesize_piper_wav
+
+        try:
+            pct = int(rate.replace("%", "").replace("+", ""))
+        except ValueError:
+            pct = 0
+        mult = max(0.5, min(2.0, 1.0 + pct / 100.0))
+        length_scale = 1.0 / mult
+        synthesize_piper_wav(seg.text, model_name, out_wav, length_scale=length_scale)
+        timeline = [(0, seg.spans[0][2])] if seg.spans else []
+        return SynthResult(out_wav, primary_voice, timeline)
+
     out_mp3 = str(cache_dir / f"{digest}.mp3")
     meta_json = str(cache_dir / f"{digest}.json")
 
