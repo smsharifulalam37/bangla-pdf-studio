@@ -506,6 +506,7 @@ class MainWindow(QMainWindow):
         self._seeking = False
         self._pan_active = False
         self._pan_start = QPoint()
+        self._wheel_turn_ts = 0.0
 
         # Debounced position save & lazy thumbnail timer
         self._pos_save_timer = QTimer(self)
@@ -570,13 +571,21 @@ class MainWindow(QMainWindow):
                     if self.reader.active:
                         self.reader.pause_resume()
                         return True
-                elif key == Qt.Key.Key_PageUp and mods == Qt.KeyboardModifier.NoModifier:
+                elif key in (Qt.Key.Key_PageUp, Qt.Key.Key_Left) and mods == Qt.KeyboardModifier.NoModifier:
                     if self.pdf.doc and not isinstance(focus, QTreeWidget):
                         self.goto(self.page_no - 1)
                         return True
-                elif key == Qt.Key.Key_PageDown and mods == Qt.KeyboardModifier.NoModifier:
+                elif key in (Qt.Key.Key_PageDown, Qt.Key.Key_Right) and mods == Qt.KeyboardModifier.NoModifier:
                     if self.pdf.doc and not isinstance(focus, QTreeWidget):
                         self.goto(self.page_no + 1)
+                        return True
+                elif key == Qt.Key.Key_Home and mods == Qt.KeyboardModifier.NoModifier:
+                    if self.pdf.doc and not isinstance(focus, QTreeWidget):
+                        self.goto(0)
+                        return True
+                elif key == Qt.Key.Key_End and mods == Qt.KeyboardModifier.NoModifier:
+                    if self.pdf.doc and not isinstance(focus, QTreeWidget):
+                        self.goto(self.pdf.page_count - 1)
                         return True
                 elif key == Qt.Key.Key_Left and mods == Qt.KeyboardModifier.AltModifier:
                     if self.reader.active:
@@ -607,16 +616,29 @@ class MainWindow(QMainWindow):
                     vb.setValue(vb.value() - diff.y())
                     return True
 
-        # 3. Viewport Ctrl+Wheel zoom & Middle-mouse drag-pan initiation
+        # 3. Viewport Ctrl+Wheel zoom, wheel-boundary page turning & Middle-mouse drag-pan
         if hasattr(self, "scroll") and (obj is self.scroll.viewport() or obj is self.view):
-            if etype == QEvent.Type.Wheel and (
-                event.modifiers() & Qt.KeyboardModifier.ControlModifier
-            ):
-                if self.pdf.doc:
-                    delta = event.angleDelta().y()
-                    factor = 1.15 if delta > 0 else (1.0 / 1.15)
-                    self.set_zoom(self.zoom * factor)
-                    return True
+            if etype == QEvent.Type.Wheel:
+                delta = event.angleDelta().y()
+                if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                    if self.pdf.doc:
+                        factor = 1.15 if delta > 0 else (1.0 / 1.15)
+                        self.set_zoom(self.zoom * factor)
+                        return True
+                elif self.pdf.doc and delta != 0 and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+                    import time as _time
+                    vb = self.scroll.verticalScrollBar()
+                    now = _time.monotonic()
+                    if now - self._wheel_turn_ts >= 0.28:
+                        if delta < 0 and vb.value() >= vb.maximum() and self.page_no + 1 < self.pdf.page_count:
+                            self._wheel_turn_ts = now
+                            self.goto(self.page_no + 1)
+                            return True
+                        if delta > 0 and vb.value() <= vb.minimum() and self.page_no > 0:
+                            self._wheel_turn_ts = now
+                            self.goto(self.page_no - 1)
+                            vb.setValue(vb.maximum())
+                            return True
             elif etype == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.MiddleButton:
                 self._pan_active = True
                 self._pan_start = event.globalPosition().toPoint()
