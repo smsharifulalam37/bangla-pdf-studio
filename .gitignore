@@ -4,6 +4,7 @@ __pycache__/
 *.mp3
 *.wav
 voices/*.onnx
+voices/indic_tiny_bn/
 build/
 dist/
 .vscode/

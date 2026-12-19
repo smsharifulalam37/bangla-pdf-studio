@@ -43,6 +43,8 @@ from .pdf_engine import bengali_ratio
 log = logging.getLogger("banglapdf.tts")
 
 BN_VOICES = {
+    "Indic Tiny Offline (Bengali, Female)": "tinybn:female",
+    "Indic Tiny Offline (Bengali, Male)": "tinybn:male",
     "Piper Offline (Bangladesh, Local)": "piper:bn_BD-google-medium",
     "Nabanita (Bangladesh, Cloud Female)": "bn-BD-NabanitaNeural",
     "Pradeep (Bangladesh, Cloud Male)": "bn-BD-PradeepNeural",
@@ -427,6 +429,25 @@ def _synthesize_segment(
     primary_voice = voices[0]
     key_src = f"{primary_voice}|{rate}|{seg.text}".encode("utf-8")
     digest = hashlib.sha256(key_src).hexdigest()[:24]
+
+    # Ultra-fast, high-accuracy offline Bengali TTS via Indic Tiny TTS (ONNX, 22.5M params)
+    if primary_voice.startswith("tinybn:"):
+        v_gender = primary_voice.split(":", 1)[1]
+        out_wav = str(cache_dir / f"{digest}.wav")
+        if os.path.isfile(out_wav) and os.path.getsize(out_wav) > 44:
+            os.utime(out_wav, None)
+            timeline = [(0, seg.spans[0][2])] if seg.spans else []
+            return SynthResult(out_wav, primary_voice, timeline)
+        from .indic_tiny_engine import synthesize_indic_tiny_wav
+
+        try:
+            pct = int(rate.replace("%", "").replace("+", ""))
+        except ValueError:
+            pct = 0
+        speed = max(0.6, min(1.8, 1.0 + pct / 100.0))
+        synthesize_indic_tiny_wav(seg.text, v_gender, out_wav, speed=speed)
+        timeline = [(0, seg.spans[0][2])] if seg.spans else []
+        return SynthResult(out_wav, primary_voice, timeline)
 
     # Fast, 100% offline local neural synthesis via Piper ONNX
     if primary_voice.startswith("piper:"):
