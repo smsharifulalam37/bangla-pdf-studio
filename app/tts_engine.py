@@ -156,6 +156,10 @@ def clean_for_speech(text: str, skip_urls: bool = True) -> str:
     text = _FOOTNOTE_BRACKET_RE.sub("", text)
     # Strip decorative symbols without destroying C#, x < 5, or arithmetic operators
     text = re.sub(r"[|_~`^•●▪■◆◇✓★→←⇒─═│¹²³⁴⁵⁶⁷⁸⁹⁰]", " ", text)
+    # Read Bengali section/decimal numbers cleanly as 'ডট' instead of mispronouncing '.'
+    if bengali_ratio(text) >= 0.25:
+        text = re.sub(r"(?<=[\u09E6-\u09EF])\.(?=[\u09E6-\u09EF])", " ডট ", text)
+        text = re.sub(r"(?<=\d)\.(?=\d)", " ডট ", text)
     text = re.sub(r"\s+", " ", text).strip()
     if not text:
         return ""
