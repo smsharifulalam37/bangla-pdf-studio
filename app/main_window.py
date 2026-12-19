@@ -1051,7 +1051,11 @@ class MainWindow(QMainWindow):
         self.thumbs = QListWidget()
         self.thumbs.setObjectName("thumbList")
         self.thumbs.setViewMode(QListWidget.ViewMode.IconMode)
+        self.thumbs.setFlow(QListWidget.Flow.TopToBottom)
+        self.thumbs.setWrapping(False)
         self.thumbs.setIconSize(QSize(114, 150))
+        self.thumbs.setGridSize(QSize(152, 184))
+        self.thumbs.setUniformItemSizes(True)
         self.thumbs.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.thumbs.setMovement(QListWidget.Movement.Static)
         self.thumbs.setSpacing(6)
@@ -1953,6 +1957,7 @@ class MainWindow(QMainWindow):
             for i in range(self.pdf.page_count):
                 item = QListWidgetItem(f"Page {i + 1}")
                 item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                item.setSizeHint(QSize(144, 178))
                 self.thumbs.addItem(item)
             if self.pdf.page_count > 0:
                 self.thumbs.setCurrentRow(min(self.page_no, self.pdf.page_count - 1))
